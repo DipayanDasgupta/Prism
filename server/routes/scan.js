@@ -16,7 +16,6 @@ const Finding = require("../models/Finding");
 const { scanXSS }          = require("../scanners/xss");
 const { scanSQLi }         = require("../scanners/sqli");
 const { triageFindings, generatePayloads } = require("../services/gemini");
-
 // ── POST /api/scan/start ─────────────────────────────────────────────────────
 router.post("/start", async (req, res) => {
   const { targetUrl, modules = ["xss", "sqli"] } = req.body;

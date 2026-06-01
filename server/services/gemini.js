@@ -1,15 +1,18 @@
 /**
  * prism/server/services/gemini.js
  * ────────────────────────────────
- * AI-powered finding triage using the Google Gemini API (Gemini Flash).
+ * AI-powered finding triage using the new @google/genai SDK and Gemini 3.5 Flash.
  */
-
 "use strict";
 
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+// 1. Force environment variable loading first!
+require("dotenv").config(); 
 
-// Initialise the Gemini Client
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// 2. Import the SDK
+const { GoogleGenAI } = require("@google/genai");
+
+// 3. Instantiate the client explicitly passing the key
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const SYSTEM_PROMPT = `
 You are a senior web application penetration tester conducting an authorised
@@ -36,85 +39,78 @@ Respond ONLY with a valid JSON object matching this schema:
 `.trim();
 
 /**
- * Triage raw vulnerability findings using gemini-2.5-flash
- * * @param {Array} findings 
- * @returns {Promise<Object>} Triaged structured payload
+ * Triage raw vulnerability findings using gemini-3.5-flash
  */
 async function triageFindings(findings) {
   if (!findings || findings.length === 0) {
     return {
       triaged: [],
-      executiveSummary: "No security vulnerabilities were identified during automated pipeline orchestration.",
+      executiveSummary: "No security vulnerabilities were identified.",
       riskRating: "None",
     };
   }
 
-  try {
-    // Force structured JSON output using gemini-2.5-flash
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      systemInstruction: SYSTEM_PROMPT,
-      generationConfig: { responseMimeType: "application/json" }
-    });
-
-    const userMessage = `
+  const userMessage = `
 Raw Scanner Findings to evaluate:
 ${JSON.stringify(findings, null, 2)}
-
-Process these items and match the requested structural schema perfectly.
 `.trim();
 
-    const result = await model.generateContent(userMessage);
-    const responseText = result.response.text();
-    
-    return JSON.parse(responseText);
+  try {
+    // Using the new v3.5 SDK architecture
+    const response = await ai.models.generateContent({
+      model: "gemini-3.1-flash",
+      contents: userMessage,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: "application/json"
+      }
+    });
+
+    // Parse the generated JSON directly from response.text
+    return JSON.parse(response.text);
+
   } catch (error) {
-    console.error("[PRISM AI ERROR] Error during Gemini triage processing:", error);
-    // Graceful fallback structure if something goes wrong
+    console.error("[PRISM AI ERROR] Gemini 3.5 SDK failure:", error);
+    
     return {
       triaged: findings.map((f, index) => ({
         id: index,
         falsePositive: false,
-        exploitabilityScore: f.severity === "High" ? 8.5 : 5.0,
+        exploitabilityScore: 5.0,
         cvssVector: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
-        attackNarrative: `Automated analysis for ${f.type} payload execution encountered an internal triage error.`,
-        remediationSteps: [f.remediation || "Review implementation source validation logic safely."],
-        owasp: f.type === "SQLi" ? "A03:2021 – Injection" : "A03:2021 – Injection"
+        attackNarrative: `AI processing failed. Manual review required.`,
+        remediationSteps: ["Review implementation source validation logic safely."],
+        owasp: "A03:2021 – Injection"
       })),
-      executiveSummary: "Automated scan run completed successfully, but AI enrichment processing fell back to local schema values.",
+      executiveSummary: "Scan completed, but AI triage failed to connect.",
       riskRating: "High"
     };
   }
 }
 
 /**
- * Ask Gemini Flash to generate context-aware XSS or SQLi payloads for a target.
- *
- * @param {"XSS"|"SQLi"} vulnType
- * @param {string}       context    Short description of the injection point
- * @returns {Promise<string[]>}     Array of payload strings
+ * Generate context-aware payloads using gemini-3.5-flash
  */
 async function generatePayloads(vulnType, context) {
-  try {
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.1-flash",
-      generationConfig: { responseMimeType: "application/json" }
-    });
-
-    const prompt = `
+  const prompt = `
 You are assisting an authorised penetration test against OWASP Juice Shop.
-Generate 5 targeted ${vulnType} payloads for the following injection point:
-
-"${context}"
-
+Generate 5 targeted ${vulnType} payloads for the following injection point: "${context}".
 Consider the context carefully (parameter type, response format, likely DB).
 Return ONLY a raw JSON array string containing the 5 payload strings. Do not add keys.
 `.trim();
 
-    const result = await model.generateContent(prompt);
-    return JSON.parse(result.response.text());
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: prompt,
+      config: { 
+        responseMimeType: "application/json" 
+      }
+    });
+
+    return JSON.parse(response.text);
   } catch (error) {
-    console.error("[PRISM AI ERROR] Failed payload generation fallback loop:", error);
+    console.error("[PRISM AI ERROR] Payload generation failed:", error);
     return vulnType === "XSS" 
       ? ["<script>alert(1)</script>", "'><script>alert(1)</script>"] 
       : ["'", "1' OR '1'='1"];
