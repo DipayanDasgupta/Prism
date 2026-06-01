@@ -1,0 +1,16 @@
+{
+  "name": "prism",
+  "version": "1.0.0",
+  "description": "PRISM — AI-Augmented Web Vulnerability Scanner targeting OWASP Juice Shop",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "dev":         "concurrently -n SERVER,CLIENT -c red,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server":  "npm run dev --prefix server",
+    "dev:client":  "npm run dev --prefix client",
+    "build":       "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

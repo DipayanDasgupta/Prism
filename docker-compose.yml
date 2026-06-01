@@ -1,0 +1,28 @@
+# docker-compose.yml
+# Spins up OWASP Juice Shop (the scan target) and MongoDB (PRISM's database)
+# Run: docker compose up -d
+
+version: "3.9"
+
+services:
+
+  # ── OWASP Juice Shop — deliberately vulnerable target ───────────────────────
+  juiceshop:
+    image: bkimminich/juice-shop:latest
+    container_name: prism-juiceshop
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # ── MongoDB — PRISM findings storage ────────────────────────────────────────
+  mongodb:
+    image: mongo:7
+    container_name: prism-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - prism_mongo_data:/data/db
+    restart: unless-stopped
+
+volumes:
+  prism_mongo_data:
